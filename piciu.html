@@ -1,0 +1,1389 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#ffffff">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Pociąg do picia">
+    <title>Pociąg do picia — Planer dojazdu do sklepów i stacji benzynowych</title>
+
+    <!-- Osadzony Manifest PWA oraz ikona SVG -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230284c7'/%3E%3Cpath d='M22 14h20l3 8v26a4 4 0 0 1-4 4H23a4 4 0 0 1-4-4V22l3-8z' fill='none' stroke='%23ffffff' stroke-width='4.5' stroke-linejoin='round'/%3E%3Cpath d='M26 14v-3a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3M19 26h26' stroke='%23ffffff' stroke-width='4.5' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='38' r='4' fill='%23ffffff'/%3E%3C/svg%3E">
+    <link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%22Poci%C4%85g%20do%20picia%22%2C%22short_name%22%3A%22Poci%C4%85g%20do%20picia%22%2C%22description%22%3A%22Ratunkowy%20planer%20dojazdu%20do%203%20najbli%C5%BCszych%20sklep%C3%B3w%20spo%C5%BCywczych%20i%20stacji%20benzynowych%22%2C%22start_url%22%3A%22.%2F%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%23f8fafc%22%2C%22theme_color%22%3A%22%23ffffff%22%7D">
+
+    <!-- Czcionka Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            500: '#0ea5e9',
+                            600: '#0284c7',
+                            700: '#0369a1',
+                        },
+                        accent: {
+                            500: '#f59e0b',
+                            600: '#d97706',
+                            700: '#b45309',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Leaflet.js CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+    <style>
+        body {
+            background-color: #f1f5f9;
+            color: #0f172a;
+            -webkit-tap-highlight-color: transparent;
+        }
+        #map-wrapper {
+            width: 100%;
+            height: 380px;
+            min-height: 340px;
+            position: relative;
+        }
+        #map {
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            background-color: #e2e8f0;
+        }
+        .custom-div-icon {
+            background: transparent;
+            border: none;
+        }
+        .leaflet-control-layers {
+            background-color: #ffffff !important;
+            color: #0f172a !important;
+            border: 1px solid #cbd5e1 !important;
+            border-radius: 12px !important;
+            padding: 4px 8px !important;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08) !important;
+        }
+        .leaflet-control-zoom a {
+            background-color: #ffffff !important;
+            color: #0f172a !important;
+            border-color: #cbd5e1 !important;
+        }
+        .leaflet-popup-content-wrapper, .leaflet-popup-tip {
+            background-color: #ffffff !important;
+            color: #0f172a !important;
+            border: 1px solid #cbd5e1;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased selection:bg-sky-600 selection:text-white">
+
+    <!-- Nagłówek -->
+    <header class="bg-white/95 border-b border-slate-200 px-4 py-3.5 sticky top-0 z-30 backdrop-blur-md shadow-sm">
+        <div class="max-w-3xl mx-auto flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-sky-500 to-blue-600 flex items-center justify-center text-white shadow-md shadow-sky-500/25 shrink-0">
+                    <!-- Ikona: bidon / napój -->
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M9 3h6"/>
+                        <path d="M10 3v3l-3 3v10a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V9l-3-3V3"/>
+                        <path d="M7 13h10"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 leading-tight">
+                        Pociąg do picia
+                    </h1>
+                    <p class="text-xs sm:text-sm text-slate-500">3 najbliższe sklepy spożywcze i 3 stacje benzynowe na trasie</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button type="button" id="cacheIndicatorBtn" onclick="clearPoiCache()" title="Kliknij, aby wyczyścić pamięć podręczną punktów"
+                    class="hidden items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition-colors cursor-pointer">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    <span id="cacheIndicatorText">Cache</span>
+                </button>
+                <span id="routingEngineBadge" class="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                    BRouter + OSM
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Główny kontener aplikacji -->
+    <main class="flex-1 max-w-3xl w-full mx-auto px-4 py-4 flex flex-col gap-4">
+
+        <!-- Panel sterowania: Profil roweru + Promienie poszukiwań + Przycisk GPS -->
+        <section class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col gap-4">
+            
+            <!-- 1. Wybór profilu roweru -->
+            <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+                    1. Wybierz profil roweru
+                </label>
+                <div class="grid grid-cols-2 gap-2.5" role="group" aria-label="Profil roweru">
+                    <button type="button" id="btnProfileRoad" onclick="setBikeProfile('fastbike')"
+                        class="profile-btn flex items-center justify-center gap-2 py-3 px-3 rounded-xl font-bold text-sm sm:text-base border-2 transition-all cursor-pointer bg-sky-50 border-sky-600 text-sky-700 shadow-xs">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/>
+                        </svg>
+                        <span>Szosa (Asfalt)</span>
+                    </button>
+
+                    <button type="button" id="btnProfileGravel" onclick="setBikeProfile('trekking')"
+                        class="profile-btn flex items-center justify-center gap-2 py-3 px-3 rounded-xl font-bold text-sm sm:text-base border-2 transition-all cursor-pointer bg-slate-50 border-slate-200 text-slate-600 hover:border-slate-300">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="m8 3 4 8 5-5 5 15H2L8 3z"/>
+                        </svg>
+                        <span>Gravel / MTB</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 2. Wybór maksymalnego promienia poszukiwań -->
+            <div>
+                <span class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+                    2. Maksymalny promień poszukiwań
+                </span>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <label for="shopRadiusInput" class="flex items-center justify-between gap-2 bg-emerald-50/70 border border-emerald-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-800">
+                        <span class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 shrink-0"></span>
+                            <span>szukaj sklepu nie dalej niż</span>
+                        </span>
+                        <span class="inline-flex items-center gap-1.5 shrink-0">
+                            <input type="number" id="shopRadiusInput" value="4" min="0.5" max="30" step="0.5"
+                                class="w-16 px-2 py-1 text-center font-extrabold text-emerald-800 bg-white border border-emerald-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            <span class="text-slate-600 font-bold">km</span>
+                        </span>
+                    </label>
+
+                    <label for="fuelRadiusInput" class="flex items-center justify-between gap-2 bg-amber-50/70 border border-amber-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-800">
+                        <span class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0"></span>
+                            <span>szukaj stacji benzynowej nie dalej niż</span>
+                        </span>
+                        <span class="inline-flex items-center gap-1.5 shrink-0">
+                            <input type="number" id="fuelRadiusInput" value="10" min="0.5" max="50" step="0.5"
+                                class="w-16 px-2 py-1 text-center font-extrabold text-amber-800 bg-white border border-amber-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500">
+                            <span class="text-slate-600 font-bold">km</span>
+                        </span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Główny przycisk akcji -->
+            <div>
+                <button type="button" id="btnFindPoi" onclick="locateAndSearch()"
+                    class="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 active:scale-[0.99] text-white font-extrabold text-base sm:text-lg shadow-md shadow-sky-600/20 flex items-center justify-center gap-3 transition-all cursor-pointer">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="3 11 22 2 13 21 11 13 3 11"/>
+                    </svg>
+                    <span>Znajdź najbliższe sklepy i stacje (GPS)</span>
+                </button>
+                <p class="text-center text-xs text-slate-500 mt-2">
+                    Lub <span class="text-slate-700 font-semibold underline decoration-slate-400">kliknij dowolny punkt na mapie</span>, aby wyszukać z wybranego miejsca.
+                </p>
+            </div>
+
+            <!-- Pasek statusu / komunikaty -->
+            <div id="statusBox" class="hidden rounded-xl p-3.5 text-sm font-medium border flex items-center gap-3">
+                <div id="statusSpinner" class="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin shrink-0"></div>
+                <span id="statusText">Inicjalizacja...</span>
+            </div>
+        </section>
+
+        <!-- Kontener mapy -->
+        <section id="map-wrapper" class="rounded-2xl overflow-hidden border border-slate-200 shadow-sm bg-white">
+            <div id="map"></div>
+            <div class="absolute bottom-3 left-3 z-20 bg-white/95 backdrop-blur-md border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-700 pointer-events-none shadow-md flex flex-wrap items-center gap-3 font-medium">
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-600 inline-block"></span> Sklepy S1–S3</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500 inline-block"></span> Stacje P1–P3</span>
+            </div>
+        </section>
+
+        <!-- Panel wyników -->
+        <section id="resultsSection" class="hidden flex-col gap-4 pb-8">
+            
+            <!-- Karta aktualnie wybranego punktu -->
+            <div id="selectedCard" class="bg-white border-2 border-sky-500/50 rounded-2xl p-4 sm:p-5 shadow-sm">
+                <div class="flex items-start justify-between gap-2 mb-3">
+                    <div>
+                        <span id="selectedBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold uppercase tracking-wider bg-sky-100 text-sky-700 mb-1.5">
+                            Najbliższy punkt
+                        </span>
+                        <h2 id="selectedPoiName" class="text-xl sm:text-2xl font-extrabold text-slate-900 leading-snug">
+                            —
+                        </h2>
+                        <p id="selectedPoiMeta" class="text-xs text-slate-500 mt-0.5">
+                            OpenStreetMap
+                        </p>
+                    </div>
+                    <button type="button" onclick="skipSelectedPoi()" title="Odrzuć ten punkt i poszukaj kolejnego"
+                        class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300 border border-slate-200 text-xs font-semibold text-slate-700 transition-colors cursor-pointer shrink-0">
+                        Pomiń punkt ✕
+                    </button>
+                </div>
+
+                <!-- Dodatkowe informacje (godziny otwarcia, adres) -->
+                <div id="selectedPoiDetailsBox" class="hidden bg-slate-50 border border-slate-200 rounded-xl p-3 mb-3 text-xs text-slate-700 flex flex-wrap gap-x-4 gap-y-1">
+                </div>
+
+                <!-- Statystyki trasy -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 my-4">
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-center">
+                        <span class="block text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Dystans trasą</span>
+                        <span id="statRouteDist" class="block text-lg sm:text-xl font-extrabold text-sky-700 mt-0.5">—</span>
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-center">
+                        <span class="block text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Szac. czas</span>
+                        <span id="statRouteTime" class="block text-lg sm:text-xl font-extrabold text-slate-900 mt-0.5">—</span>
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-center">
+                        <span class="block text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Przewyższenie</span>
+                        <span id="statElevationGain" class="block text-lg sm:text-xl font-extrabold text-emerald-700 mt-0.5">—</span>
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-center">
+                        <span class="block text-[11px] uppercase tracking-wider text-slate-500 font-semibold">W linii prostej</span>
+                        <span id="statStraightDist" class="block text-lg sm:text-xl font-extrabold text-slate-700 mt-0.5">—</span>
+                    </div>
+                </div>
+
+                <!-- Przyciski akcji: Pobierz GPX, Udostępnij GPX oraz Nawiguj w Google Maps -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mt-4">
+                    <button type="button" onclick="downloadCurrentGpx()"
+                        class="w-full py-3.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-500 active:scale-[0.99] text-white font-extrabold text-sm sm:text-base shadow-sm flex items-center justify-center gap-2 transition-all cursor-pointer">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+                        </svg>
+                        <span>Pobierz plik .GPX</span>
+                    </button>
+
+                    <button type="button" id="btnShareGpx" onclick="shareCurrentGpx()"
+                        class="w-full py-3.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.99] text-slate-950 font-extrabold text-sm sm:text-base shadow-sm flex items-center justify-center gap-2 transition-all cursor-pointer">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+                        </svg>
+                        <span>Udostępnij GPX</span>
+                    </button>
+
+                    <a id="btnOpenGoogleMaps" href="#" target="_blank" rel="noopener noreferrer"
+                        class="w-full py-3.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-[0.99] border border-slate-300 text-slate-800 font-bold text-sm sm:text-base flex items-center justify-center gap-2 transition-all">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-sky-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>
+                        </svg>
+                        <span>Otwórz w Mapach</span>
+                    </a>
+                </div>
+                <p class="text-[11px] text-slate-500 mt-2.5 text-center">
+                    Kliknij dowolny sklep lub stację na liście poniżej albo na mapie, aby wyrysować do niej trasę i pobrać ślad GPX.
+                </p>
+            </div>
+
+            <!-- Dwie kolumny / sekcje: 3 Najbliższe Sklepy Spożywcze oraz 3 Najbliższe Stacje Benzynowe -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                
+                <!-- Kolumna 1: Sklepy spożywcze -->
+                <div class="bg-white border border-emerald-200 rounded-2xl p-4 shadow-sm flex flex-col">
+                    <div class="flex items-center justify-between mb-3">
+                        <div class="flex items-center gap-2">
+                            <span class="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                                    <circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>
+                                </svg>
+                            </span>
+                            <h3 id="shopsSectionTitle" class="text-sm font-bold uppercase tracking-wider text-emerald-800">
+                                3 Sklepy Spożywcze (do 4 km)
+                            </h3>
+                        </div>
+                        <span id="shopsCountBadge" class="text-xs font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            0
+                        </span>
+                    </div>
+                    <div id="shopsList" class="flex flex-col gap-2.5 flex-1">
+                        <!-- Dynamicznie generowane sklepy -->
+                    </div>
+                </div>
+
+                <!-- Kolumna 2: Stacje benzynowe -->
+                <div class="bg-white border border-amber-200 rounded-2xl p-4 shadow-sm flex flex-col">
+                    <div class="flex items-center justify-between mb-3">
+                        <div class="flex items-center gap-2">
+                            <span class="w-7 h-7 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                                    <line x1="3" y1="22" x2="15" y2="22"/><line x1="4" y1="9" x2="14" y2="9"/><path d="M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18"/><path d="M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 2 2h0a2 2 0 0 0 2-2V9.83a2 2 0 0 0-.59-1.42L18 5"/>
+                                </svg>
+                            </span>
+                            <h3 id="fuelSectionTitle" class="text-sm font-bold uppercase tracking-wider text-amber-800">
+                                3 Stacje Paliw (do 10 km)
+                            </h3>
+                        </div>
+                        <span id="fuelCountBadge" class="text-xs font-bold px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200">
+                            0
+                        </span>
+                    </div>
+                    <div id="fuelList" class="flex flex-col gap-2.5 flex-1">
+                        <!-- Dynamicznie generowane stacje paliw -->
+                    </div>
+                </div>
+
+            </div>
+
+        </section>
+    </main>
+
+    <script>
+        // =========================================================================
+        // 1. STAN APLIKACJI I KONFIGURACJA
+        // =========================================================================
+        const OVERPASS_MIRRORS = [
+            'https://overpass-api.de/api/interpreter',
+            'https://overpass.kumi.systems/api/interpreter',
+            'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+            'https://overpass.private.coffee/api/interpreter'
+        ];
+
+        const state = {
+            profile: 'fastbike', // 'fastbike' (Szosa) lub 'trekking' (Gravel / MTB)
+            shopRadiusKm: 4,
+            fuelRadiusKm: 10,
+            userLocation: null,  // { lat, lon }
+            shops: [],           // Max 3 najbliższe sklepy spożywcze
+            fuelStations: [],    // Max 3 najbliższe stacje benzynowe
+            selectedCategory: 'shop', // 'shop' lub 'fuel'
+            selectedIndex: 0,    // Indeks w ramach wybranej kategorii (0..2)
+            skippedIds: new Set(),
+            isSearching: false
+        };
+
+        // Warstwy mapy Leaflet
+        let map = null;
+        let userMarker = null;
+        let shopRadiusCircle = null;
+        let fuelRadiusCircle = null;
+        let routeLayer = null;
+        let poiMarkersLayer = null;
+
+        // Domyślne centrum mapy (Warszawa)
+        const DEFAULT_CENTER = [52.2297, 21.0122];
+        const DEFAULT_ZOOM = 12;
+
+        // Pamięć podręczna (localStorage) dla POI z Overpass API
+        const CACHE_PREFIX = 'pociag_do_picia_poi_v1_';
+        const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24h
+
+        // =========================================================================
+        // 2. INICJALIZACJA MAPY LEAFLET I PÓL PROMIENIA
+        // =========================================================================
+        function getRadiiFromInputs() {
+            const shopEl = document.getElementById('shopRadiusInput');
+            const fuelEl = document.getElementById('fuelRadiusInput');
+
+            let shopKm = parseFloat(String(shopEl.value).replace(',', '.'));
+            if (isNaN(shopKm) || shopKm <= 0) shopKm = 4;
+            shopKm = Math.min(30, Math.max(0.5, shopKm));
+
+            let fuelKm = parseFloat(String(fuelEl.value).replace(',', '.'));
+            if (isNaN(fuelKm) || fuelKm <= 0) fuelKm = 10;
+            fuelKm = Math.min(50, Math.max(0.5, fuelKm));
+
+            state.shopRadiusKm = shopKm;
+            state.fuelRadiusKm = fuelKm;
+
+            document.getElementById('shopsSectionTitle').textContent = `3 Sklepy Spożywcze (do ${formatKmShort(shopKm)} km)`;
+            document.getElementById('fuelSectionTitle').textContent = `3 Stacje Paliw (do ${formatKmShort(fuelKm)} km)`;
+
+            return {
+                shopRadiusMeters: Math.round(shopKm * 1000),
+                fuelRadiusMeters: Math.round(fuelKm * 1000)
+            };
+        }
+
+        function formatKmShort(val) {
+            return Number.isInteger(val) ? String(val) : val.toFixed(1).replace('.', ',');
+        }
+
+        function initMap() {
+            if (typeof L === 'undefined') {
+                showStatus('Nie udało się załadować biblioteki mapy (Leaflet). Sprawdź połączenie z internetem.', 'error');
+                return;
+            }
+
+            map = L.map('map', {
+                zoomControl: true
+            }).setView(DEFAULT_CENTER, DEFAULT_ZOOM);
+
+            const cyclOsmLayer = L.tileLayer('https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', {
+                maxZoom: 19,
+                attribution: '&copy; OpenStreetMap &amp; CyclOSM'
+            });
+
+            const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                maxZoom: 19,
+                attribution: 'Tiles &copy; Esri'
+            });
+
+            cyclOsmLayer.addTo(map);
+
+            const baseMaps = {
+                "Mapa Rowerowa (CyclOSM)": cyclOsmLayer,
+                "Satelita (Esri)": satelliteLayer
+            };
+            L.control.layers(baseMaps, null, { position: 'topright' }).addTo(map);
+
+            poiMarkersLayer = L.layerGroup().addTo(map);
+
+            setTimeout(() => {
+                if (map) map.invalidateSize();
+            }, 250);
+
+            map.on('click', function(e) {
+                if (state.isSearching) return;
+                state.skippedIds.clear();
+                const { lat, lng } = e.latlng;
+                startSearchFromCoordinates(lat, lng, 'Wybrany punkt na mapie');
+            });
+
+            // Reakcja na zmianę promieni przez użytkownika (jeśli lokalizacja jest już ustawiona)
+            ['shopRadiusInput', 'fuelRadiusInput'].forEach(inputId => {
+                document.getElementById(inputId).addEventListener('change', () => {
+                    getRadiiFromInputs();
+                    if (state.userLocation && !state.isSearching) {
+                        state.skippedIds.clear();
+                        startSearchFromCoordinates(state.userLocation.lat, state.userLocation.lon, 'Przeliczanie dla nowego promienia...');
+                    }
+                });
+            });
+        }
+
+        // =========================================================================
+        // 3. INTERFEJS UŻYTKOWNIKA I POWIADOMIENIA
+        // =========================================================================
+        function setBikeProfile(profile) {
+            state.profile = profile;
+            const btnRoad = document.getElementById('btnProfileRoad');
+            const btnGravel = document.getElementById('btnProfileGravel');
+
+            const activeClasses = ['bg-sky-50', 'border-sky-600', 'text-sky-700', 'shadow-xs'];
+            const inactiveClasses = ['bg-slate-50', 'border-slate-200', 'text-slate-600'];
+
+            if (profile === 'fastbike') {
+                btnRoad.classList.add(...activeClasses);
+                btnRoad.classList.remove(...inactiveClasses);
+                btnGravel.classList.add(...inactiveClasses);
+                btnGravel.classList.remove(...activeClasses);
+            } else {
+                btnGravel.classList.add(...activeClasses);
+                btnGravel.classList.remove(...inactiveClasses);
+                btnRoad.classList.add(...inactiveClasses);
+                btnRoad.classList.remove(...activeClasses);
+            }
+
+            if (state.userLocation && !state.isSearching) {
+                startSearchFromCoordinates(state.userLocation.lat, state.userLocation.lon, 'Przeliczanie dla nowego profilu...');
+            }
+        }
+
+        function showStatus(message, type = 'loading') {
+            const box = document.getElementById('statusBox');
+            const spinner = document.getElementById('statusSpinner');
+            const text = document.getElementById('statusText');
+
+            box.classList.remove('hidden', 'bg-slate-100', 'border-slate-300', 'text-slate-800',
+                                 'bg-red-50', 'border-red-300', 'text-red-800',
+                                 'bg-emerald-50', 'border-emerald-300', 'text-emerald-800');
+
+            text.textContent = message;
+
+            if (type === 'loading') {
+                box.classList.add('bg-slate-100', 'border-slate-300', 'text-slate-800');
+                spinner.classList.remove('hidden');
+            } else if (type === 'error') {
+                box.classList.add('bg-red-50', 'border-red-300', 'text-red-800');
+                spinner.classList.add('hidden');
+            } else if (type === 'success') {
+                box.classList.add('bg-emerald-50', 'border-emerald-300', 'text-emerald-800');
+                spinner.classList.add('hidden');
+            }
+        }
+
+        // =========================================================================
+        // 4. GEOLOKALIZACJA GPS
+        // =========================================================================
+        function locateAndSearch() {
+            if (state.isSearching) return;
+
+            if (!('geolocation' in navigator)) {
+                showStatus('Twoja przeglądarka nie obsługuje GPS. Kliknij dowolny punkt na mapie, aby wyznaczyć trasę.', 'error');
+                return;
+            }
+
+            showStatus('Pobieranie aktualnej pozycji GPS...', 'loading');
+
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    state.skippedIds.clear();
+                    const lat = position.coords.latitude;
+                    const lon = position.coords.longitude;
+                    startSearchFromCoordinates(lat, lon, 'Pozycja GPS');
+                },
+                (error) => {
+                    let msg = 'Nie udało się pobrać pozycji GPS. ';
+                    if (error.code === error.PERMISSION_DENIED) {
+                        msg = 'Odrzucono dostęp do lokalizacji GPS. Kliknij dowolny punkt na mapie poniżej, aby wyznaczyć trasę stamtąd.';
+                    } else if (error.code === error.TIMEOUT) {
+                        msg = 'Upłynął czas oczekiwania na sygnał GPS. Spróbuj ponownie lub kliknij punkt na mapie.';
+                    } else {
+                        msg += 'Kliknij dowolny punkt na mapie poniżej, aby ustawić start.';
+                    }
+                    showStatus(msg, 'error');
+                },
+                {
+                    enableHighAccuracy: true,
+                    timeout: 10000,
+                    maximumAge: 30000
+                }
+            );
+        }
+
+        function getCurrentSelectedPoi() {
+            const list = state.selectedCategory === 'shop' ? state.shops : state.fuelStations;
+            return list[state.selectedIndex] || null;
+        }
+
+        function skipSelectedPoi() {
+            const current = getCurrentSelectedPoi();
+            if (!current || !state.userLocation) return;
+            state.skippedIds.add(current.id);
+            startSearchFromCoordinates(state.userLocation.lat, state.userLocation.lon, 'Szukanie kolejnego punktu...');
+        }
+
+        // =========================================================================
+        // 5. GŁÓWNY POTOK WYSZUKIWANIA (OVERPASS API + BROUTER / OSRM)
+        // =========================================================================
+        async function startSearchFromCoordinates(lat, lon, sourceLabel) {
+            state.isSearching = true;
+            state.userLocation = { lat, lon };
+            const { shopRadiusMeters, fuelRadiusMeters } = getRadiiFromInputs();
+
+            const btnFind = document.getElementById('btnFindPoi');
+            btnFind.disabled = true;
+            btnFind.classList.add('opacity-60');
+
+            updateUserMarkerAndRadii(lat, lon, sourceLabel, shopRadiusMeters, fuelRadiusMeters);
+
+            try {
+                // Krok 1: Pobranie sklepów spożywczych i stacji paliw wg zadanych promieni
+                showStatus(`Szukanie sklepów (do ${formatKmShort(state.shopRadiusKm)} km) i stacji (do ${formatKmShort(state.fuelRadiusKm)} km)...`, 'loading');
+                const rawData = await fetchNearbyPoisWithCache(lat, lon, shopRadiusMeters, fuelRadiusMeters);
+
+                // Filtrowanie odrzuconych oraz weryfikacja promienia w linii prostej
+                const validRawShops = rawData.shops
+                    .filter(item => !state.skippedIds.has(item.id))
+                    .map(item => ({
+                        ...item,
+                        straightDistanceMeters: calculateHaversineMeters(lat, lon, item.lat, item.lon)
+                    }))
+                    .filter(item => item.straightDistanceMeters <= shopRadiusMeters)
+                    .sort((a, b) => a.straightDistanceMeters - b.straightDistanceMeters);
+
+                const validRawFuel = rawData.fuelStations
+                    .filter(item => !state.skippedIds.has(item.id))
+                    .map(item => ({
+                        ...item,
+                        straightDistanceMeters: calculateHaversineMeters(lat, lon, item.lat, item.lon)
+                    }))
+                    .filter(item => item.straightDistanceMeters <= fuelRadiusMeters)
+                    .sort((a, b) => a.straightDistanceMeters - b.straightDistanceMeters);
+
+                if (validRawShops.length === 0 && validRawFuel.length === 0) {
+                    throw new Error(`Nie znaleziono żadnych sklepów (w promieniu ${formatKmShort(state.shopRadiusKm)} km) ani stacji benzynowych (w promieniu ${formatKmShort(state.fuelRadiusKm)} km) od tego punktu.`);
+                }
+
+                // Bierzemy do 5 najbliższych kandydatów w linii prostej z każdej kategorii,
+                // aby po wyznaczeniu realnych tras wybrać 3 najkrótsze po drogach!
+                const shopCandidates = validRawShops.slice(0, 5);
+                const fuelCandidates = validRawFuel.slice(0, 5);
+
+                showStatus(`Obliczanie realnych tras rowerowych do ${shopCandidates.length} sklepów i ${fuelCandidates.length} stacji paliw...`, 'loading');
+
+                const [routedShopsRaw, routedFuelRaw] = await Promise.all([
+                    Promise.all(shopCandidates.map(poi => computeBikeRoute(state.userLocation, poi, state.profile))),
+                    Promise.all(fuelCandidates.map(poi => computeBikeRoute(state.userLocation, poi, state.profile)))
+                ]);
+
+                // Sortujemy po rzeczywistej długości trasy i bierzemy maksymalnie po 3 najbliższe
+                state.shops = routedShopsRaw
+                    .filter(s => s !== null && s.routeDistanceMeters > 0)
+                    .sort((a, b) => a.routeDistanceMeters - b.routeDistanceMeters)
+                    .slice(0, 3);
+
+                state.fuelStations = routedFuelRaw
+                    .filter(f => f !== null && f.routeDistanceMeters > 0)
+                    .sort((a, b) => a.routeDistanceMeters - b.routeDistanceMeters)
+                    .slice(0, 3);
+
+                if (state.shops.length === 0 && state.fuelStations.length === 0) {
+                    throw new Error('Serwery wyznaczania tras rowerowych są chwilowo przeciążone. Spróbuj ponownie za chwilę.');
+                }
+
+                // Domyślnie wybieramy absolutnie najbliższy obiekt (spośród #1 sklepu i #1 stacji)
+                let initialCategory = 'shop';
+                if (state.shops.length === 0) {
+                    initialCategory = 'fuel';
+                } else if (state.fuelStations.length > 0 && state.fuelStations[0].routeDistanceMeters < state.shops[0].routeDistanceMeters) {
+                    initialCategory = 'fuel';
+                }
+
+                selectPoi(initialCategory, 0);
+
+                document.getElementById('resultsSection').classList.remove('hidden');
+                document.getElementById('resultsSection').classList.add('flex');
+
+                const bestPoi = getCurrentSelectedPoi();
+                showStatus(
+                    `Znaleziono: ${state.shops.length} sklepy oraz ${state.fuelStations.length} stacje. Najbliżej: ${bestPoi.name} (${formatDistance(bestPoi.routeDistanceMeters)}).`,
+                    'success'
+                );
+
+                setTimeout(() => {
+                    document.getElementById('resultsSection').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }, 200);
+
+            } catch (err) {
+                console.error(err);
+                showStatus(err.message || 'Wystąpił nieoczekiwany błąd podczas wyszukiwania.', 'error');
+            } finally {
+                state.isSearching = false;
+                btnFind.disabled = false;
+                btnFind.classList.remove('opacity-60');
+            }
+        }
+
+        // Pamięć podręczna localStorage
+        function getGridCacheKey(lat, lon, shopRadius, fuelRadius) {
+            const latGrid = (Math.round(lat * 20) / 20).toFixed(2);
+            const lonGrid = (Math.round(lon * 20) / 20).toFixed(2);
+            return `${CACHE_PREFIX}${latGrid}_${lonGrid}_${shopRadius}_${fuelRadius}`;
+        }
+
+        function updateCacheIndicator(fromCache) {
+            const btn = document.getElementById('cacheIndicatorBtn');
+            const text = document.getElementById('cacheIndicatorText');
+            btn.classList.remove('hidden');
+            btn.classList.add('inline-flex');
+            text.textContent = fromCache ? 'Punkty z pamięci' : 'Punkty z OSM';
+        }
+
+        function clearPoiCache() {
+            try {
+                const keysToRemove = [];
+                for (let i = 0; i < localStorage.length; i++) {
+                    const key = localStorage.key(i);
+                    if (key && key.startsWith('pociag_do_picia_poi_')) {
+                        keysToRemove.push(key);
+                    }
+                }
+                keysToRemove.forEach(k => localStorage.removeItem(k));
+                state.skippedIds.clear();
+                showStatus(`Wyczyszczono pamięć podręczną (${keysToRemove.length}). Kolejne wyszukiwanie pobierze świeże dane z OSM.`, 'success');
+                document.getElementById('cacheIndicatorBtn').classList.add('hidden');
+            } catch (e) {
+                console.warn('Nie udało się wyczyścić localStorage:', e);
+            }
+        }
+
+        async function fetchNearbyPoisWithCache(lat, lon, shopRadius, fuelRadius) {
+            const cacheKey = getGridCacheKey(lat, lon, shopRadius, fuelRadius);
+            try {
+                const cachedRaw = localStorage.getItem(cacheKey);
+                if (cachedRaw) {
+                    const parsed = JSON.parse(cachedRaw);
+                    if (parsed && (Date.now() - parsed.timestamp < CACHE_TTL_MS) && parsed.data) {
+                        updateCacheIndicator(true);
+                        return parsed.data;
+                    }
+                }
+            } catch (e) {
+                console.warn('Błąd odczytu cache localStorage:', e);
+            }
+
+            const freshData = await fetchNearbyPoisFromOverpass(lat, lon, shopRadius, fuelRadius);
+            updateCacheIndicator(false);
+
+            try {
+                localStorage.setItem(cacheKey, JSON.stringify({
+                    timestamp: Date.now(),
+                    data: freshData
+                }));
+            } catch (e) {
+                console.warn('Błąd zapisu cache localStorage:', e);
+            }
+
+            return freshData;
+        }
+
+        // Pojedyncze zapytanie Overpass z oddzielnymi promieniami dla sklepów i stacji
+        async function executeOverpassAttempt(mirror, lat, lon, currentShopRadius, currentFuelRadius, timeoutMs) {
+            const query = `[out:json][timeout:12];(nwr["shop"~"^(supermarket|convenience|grocery|general)$"]["disused"!="yes"]["abandoned"!="yes"](around:${currentShopRadius},${lat},${lon});nwr["amenity"="fuel"]["disused"!="yes"]["abandoned"!="yes"](around:${currentFuelRadius},${lat},${lon}););out center tags;`;
+
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+            try {
+                const response = await fetch(mirror, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'
+                    },
+                    body: 'data=' + encodeURIComponent(query),
+                    signal: controller.signal
+                });
+                clearTimeout(timeoutId);
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+
+                return await response.json();
+            } catch (err) {
+                clearTimeout(timeoutId);
+                throw err;
+            }
+        }
+
+        // Zapytanie do Overpass API z fallbackiem promienia na wypadek HTTP 504
+        async function fetchNearbyPoisFromOverpass(lat, lon, maxShopRadius, maxFuelRadius) {
+            const radiusPairs = [
+                { shopR: maxShopRadius, fuelR: maxFuelRadius },
+                { shopR: Math.round(maxShopRadius * 0.6), fuelR: Math.round(maxFuelRadius * 0.6) }
+            ];
+            let lastError = null;
+
+            for (let stepIdx = 0; stepIdx < radiusPairs.length; stepIdx++) {
+                const { shopR, fuelR } = radiusPairs[stepIdx];
+                if (stepIdx > 0) {
+                    showStatus(`Duża gęstość punktów — zawężam zapytanie do ${(shopR / 1000).toFixed(1).replace('.', ',')} km / ${(fuelR / 1000).toFixed(1).replace('.', ',')} km...`, 'loading');
+                }
+
+                for (let mIdx = 0; mIdx < Math.min(2, OVERPASS_MIRRORS.length); mIdx++) {
+                    const mirror = OVERPASS_MIRRORS[(mIdx + stepIdx) % OVERPASS_MIRRORS.length];
+                    try {
+                        const data = await executeOverpassAttempt(mirror, lat, lon, shopR, fuelR, 13000);
+                        const parsed = parseOverpassElements(data.elements || []);
+                        if (parsed.shops.length > 0 || parsed.fuelStations.length > 0 || stepIdx === radiusPairs.length - 1) {
+                            return parsed;
+                        }
+                    } catch (err) {
+                        console.warn(`Overpass (${mirror}, shopR=${shopR}m, fuelR=${fuelR}m) błąd:`, err);
+                        lastError = err;
+                        const msg = String(err.message || '');
+                        if (!msg.includes('504') && !msg.includes('429') && err.name !== 'AbortError') {
+                            continue;
+                        }
+                    }
+                }
+            }
+
+            throw new Error(`Błąd połączenia z bazą OpenStreetMap (${lastError ? lastError.message : 'przekroczono czas odpowiedzi'}). Spróbuj ponownie za chwilę.`);
+        }
+
+        function parseOverpassElements(elements) {
+            const shopsMap = new Map();
+            const fuelMap = new Map();
+
+            for (const el of elements) {
+                const pLat = el.lat !== undefined ? el.lat : (el.center ? el.center.lat : null);
+                const pLon = el.lon !== undefined ? el.lon : (el.center ? el.center.lon : null);
+                if (pLat === null || pLon === null) continue;
+
+                const tags = el.tags || {};
+                if (tags.operational_status === 'closed') continue;
+
+                const isFuel = tags.amenity === 'fuel';
+                const isShop = Boolean(tags.shop);
+
+                const rawName = tags.name || tags['name:pl'] || tags.brand || tags.operator || '';
+                let displayName = rawName.trim();
+                let typeLabel = '';
+
+                if (isFuel) {
+                    typeLabel = 'Stacja benzynowa';
+                    if (!displayName) displayName = 'Stacja paliw (bez nazwy)';
+                } else if (isShop) {
+                    const shopTypeDict = {
+                        supermarket: 'Supermarket',
+                        convenience: 'Sklep spożywczy',
+                        grocery: 'Sklep spożywczy',
+                        general: 'Sklep wielobranżowy'
+                    };
+                    typeLabel = shopTypeDict[tags.shop] || 'Sklep spożywczy';
+                    if (!displayName) displayName = typeLabel;
+                } else {
+                    continue;
+                }
+
+                const street = tags['addr:street'] || '';
+                const houseNo = tags['addr:housenumber'] || '';
+                const city = tags['addr:city'] || '';
+                const addressParts = [];
+                if (street) addressParts.push(`${street}${houseNo ? ' ' + houseNo : ''}`);
+                if (city) addressParts.push(city);
+                const address = addressParts.join(', ');
+
+                const openingHours = tags.opening_hours || '';
+                const dedupeKey = `${displayName.toLowerCase()}_${pLat.toFixed(3)}_${pLon.toFixed(3)}`;
+
+                const poiObj = {
+                    id: `${el.type}_${el.id}`,
+                    category: isFuel ? 'fuel' : 'shop',
+                    name: displayName,
+                    typeLabel,
+                    address,
+                    openingHours,
+                    lat: pLat,
+                    lon: pLon
+                };
+
+                if (isFuel) {
+                    if (!fuelMap.has(dedupeKey)) fuelMap.set(dedupeKey, poiObj);
+                } else {
+                    if (!shopsMap.has(dedupeKey)) shopsMap.set(dedupeKey, poiObj);
+                }
+            }
+
+            return {
+                shops: Array.from(shopsMap.values()),
+                fuelStations: Array.from(fuelMap.values())
+            };
+        }
+
+        // Wyznaczanie trasy rowerowej: BRouter API z fallbackiem do OSRM
+        async function computeBikeRoute(start, poi, profile) {
+            try {
+                const brouterUrl = `https://brouter.de/brouter?lonlats=${start.lon.toFixed(6)},${start.lat.toFixed(6)}|${poi.lon.toFixed(6)},${poi.lat.toFixed(6)}&profile=${profile}&alternativeidx=0&format=geojson`;
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 9000);
+
+                const res = await fetch(brouterUrl, { signal: controller.signal });
+                clearTimeout(timeoutId);
+
+                if (res.ok) {
+                    const geojson = await res.json();
+                    if (geojson && geojson.features && geojson.features.length > 0) {
+                        const feature = geojson.features[0];
+                        const props = feature.properties || {};
+                        const coords = feature.geometry.coordinates.map(c => ({
+                            lat: c[1],
+                            lon: c[0],
+                            ele: c[2] !== undefined ? c[2] : null
+                        }));
+
+                        const distMeters = parseFloat(props['track-length']) || calculatePolylineDistance(coords);
+                        const speedKmh = profile === 'fastbike' ? 24 : 18;
+                        const durationSeconds = props['total-time']
+                            ? parseFloat(props['total-time'])
+                            : (distMeters / 1000 / speedKmh) * 3600;
+
+                        const ascendMeters = props['filtered ascend'] !== undefined
+                            ? Math.round(parseFloat(props['filtered ascend']))
+                            : calculateElevationGain(coords);
+
+                        document.getElementById('routingEngineBadge').textContent = 'BRouter + OSM';
+
+                        return {
+                            ...poi,
+                            engine: 'BRouter',
+                            routeDistanceMeters: distMeters,
+                            durationSeconds: durationSeconds,
+                            elevationGainMeters: ascendMeters,
+                            coordinates: coords
+                        };
+                    }
+                }
+            } catch (e) {
+                console.warn(`BRouter nie odpowiedział dla ${poi.name}, przełączam na OSRM...`, e);
+            }
+
+            try {
+                const osrmUrl = `https://router.project-osrm.org/route/v1/bike/${start.lon.toFixed(6)},${start.lat.toFixed(6)};${poi.lon.toFixed(6)},${poi.lat.toFixed(6)}?overview=full&geometries=geojson`;
+                const res = await fetch(osrmUrl);
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.code === 'Ok' && data.routes && data.routes.length > 0) {
+                        const route = data.routes[0];
+                        const coords = route.geometry.coordinates.map(c => ({
+                            lat: c[1],
+                            lon: c[0],
+                            ele: null
+                        }));
+
+                        const speedKmh = profile === 'fastbike' ? 23 : 18;
+                        const adjustedDuration = (route.distance / 1000 / speedKmh) * 3600;
+
+                        document.getElementById('routingEngineBadge').textContent = 'OSRM Bike + OSM';
+
+                        return {
+                            ...poi,
+                            engine: 'OSRM',
+                            routeDistanceMeters: route.distance,
+                            durationSeconds: adjustedDuration,
+                            elevationGainMeters: null,
+                            coordinates: coords
+                        };
+                    }
+                }
+            } catch (e) {
+                console.error(`Błąd OSRM dla ${poi.name}:`, e);
+            }
+
+            return null;
+        }
+
+        // =========================================================================
+        // 6. RYSOWANIE NA MAPIE I AKTUALIZACJA WIDOKU WYNIKÓW
+        // =========================================================================
+        function updateUserMarkerAndRadii(lat, lon, label, shopRadiusMeters, fuelRadiusMeters) {
+            if (userMarker) map.removeLayer(userMarker);
+            if (shopRadiusCircle) map.removeLayer(shopRadiusCircle);
+            if (fuelRadiusCircle) map.removeLayer(fuelRadiusCircle);
+
+            // Okrąg wyznaczający promień dla stacji benzynowych
+            fuelRadiusCircle = L.circle([lat, lon], {
+                radius: fuelRadiusMeters,
+                color: '#d97706',
+                weight: 1.5,
+                opacity: 0.65,
+                fillColor: '#f59e0b',
+                fillOpacity: 0.04,
+                dashArray: '6, 6',
+                interactive: false
+            }).addTo(map);
+
+            // Okrąg wyznaczający promień dla sklepów spożywczych
+            shopRadiusCircle = L.circle([lat, lon], {
+                radius: shopRadiusMeters,
+                color: '#059669',
+                weight: 1.5,
+                opacity: 0.75,
+                fillColor: '#10b981',
+                fillOpacity: 0.06,
+                dashArray: '4, 4',
+                interactive: false
+            }).addTo(map);
+
+            const userIcon = L.divIcon({
+                className: 'custom-div-icon',
+                html: `
+                    <div style="width: 24px; height: 24px; background: #0284c7; border: 3px solid #ffffff; border-radius: 50%; box-shadow: 0 0 0 4px rgba(2, 132, 199, 0.35);"></div>
+                `,
+                iconSize: [24, 24],
+                iconAnchor: [12, 12]
+            });
+
+            userMarker = L.marker([lat, lon], { icon: userIcon })
+                .addTo(map)
+                .bindPopup(`<b>Start:</b> ${escapeHtml(label)}`);
+
+            map.setView([lat, lon], 12);
+        }
+
+        function renderPoisOnMap() {
+            poiMarkersLayer.clearLayers();
+
+            // Renderowanie sklepów (S1, S2, S3)
+            state.shops.forEach((shop, idx) => {
+                const isSelected = state.selectedCategory === 'shop' && idx === state.selectedIndex;
+                addPoiMarker(shop, 'shop', idx, `S${idx + 1}`, isSelected);
+            });
+
+            // Renderowanie stacji paliw (P1, P2, P3)
+            state.fuelStations.forEach((fuel, idx) => {
+                const isSelected = state.selectedCategory === 'fuel' && idx === state.selectedIndex;
+                addPoiMarker(fuel, 'fuel', idx, `P${idx + 1}`, isSelected);
+            });
+        }
+
+        function addPoiMarker(poi, category, idx, shortCode, isSelected) {
+            const baseBg = category === 'shop' ? '#059669' : '#d97706';
+            const bgColor = isSelected ? '#c026d3' : baseBg;
+            const textColor = '#ffffff';
+            const borderColor = '#ffffff';
+            const size = isSelected ? 36 : 30;
+
+            const icon = L.divIcon({
+                className: 'custom-div-icon',
+                html: `
+                    <div style="
+                        width: ${size}px;
+                        height: ${size}px;
+                        background: ${bgColor};
+                        color: ${textColor};
+                        border: 2.5px solid ${borderColor};
+                        border-radius: 10px;
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        font-weight: 800;
+                        font-size: 12px;
+                        box-shadow: 0 3px 10px rgba(15, 23, 42, 0.35);
+                        z-index: ${isSelected ? 1000 : 100};
+                    ">
+                        ${shortCode}
+                    </div>
+                `,
+                iconSize: [size, size],
+                iconAnchor: [size / 2, size / 2]
+            });
+
+            const marker = L.marker([poi.lat, poi.lon], { icon })
+                .bindTooltip(`${shortCode}: ${poi.name} (${formatDistance(poi.routeDistanceMeters)})`, {
+                    direction: 'top',
+                    offset: [0, -14]
+                });
+
+            marker.on('click', () => {
+                selectPoi(category, idx);
+            });
+
+            poiMarkersLayer.addLayer(marker);
+        }
+
+        function selectPoi(category, index) {
+            const list = category === 'shop' ? state.shops : state.fuelStations;
+            if (!list[index]) return;
+
+            state.selectedCategory = category;
+            state.selectedIndex = index;
+            const poi = list[index];
+
+            renderPoisOnMap();
+
+            // Rysowanie trasy
+            if (routeLayer) {
+                map.removeLayer(routeLayer);
+            }
+
+            const latLngs = poi.coordinates.map(c => [c.lat, c.lon]);
+            routeLayer = L.polyline(latLngs, {
+                color: '#c026d3',
+                weight: 6,
+                opacity: 0.9,
+                lineJoin: 'round'
+            }).addTo(map);
+
+            const bounds = routeLayer.getBounds();
+            if (userMarker) {
+                bounds.extend(userMarker.getLatLng());
+            }
+            map.fitBounds(bounds, { padding: [50, 50] });
+
+            // Aktualizacja karty wybranego punktu
+            const card = document.getElementById('selectedCard');
+            const badge = document.getElementById('selectedBadge');
+
+            if (category === 'shop') {
+                card.className = 'bg-white border-2 border-emerald-500 rounded-2xl p-4 sm:p-5 shadow-sm';
+                badge.textContent = `Sklep spożywczy #${index + 1} (w promieniu ${formatKmShort(state.shopRadiusKm)} km)`;
+                badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 mb-1.5';
+            } else {
+                card.className = 'bg-white border-2 border-amber-500 rounded-2xl p-4 sm:p-5 shadow-sm';
+                badge.textContent = `Stacja benzynowa #${index + 1} (w promieniu ${formatKmShort(state.fuelRadiusKm)} km)`;
+                badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold uppercase tracking-wider bg-amber-100 text-amber-800 mb-1.5';
+            }
+
+            document.getElementById('selectedPoiName').textContent = poi.name;
+            document.getElementById('selectedPoiMeta').textContent =
+                `${poi.typeLabel} • Profil: ${state.profile === 'fastbike' ? 'Szosa' : 'Gravel / MTB'} (${poi.engine})`;
+
+            // Adres i godziny otwarcia
+            const detailsBox = document.getElementById('selectedPoiDetailsBox');
+            const detailsItems = [];
+            if (poi.address) {
+                detailsItems.push(`<span>📍 <strong class="text-slate-900">Adres:</strong> ${escapeHtml(poi.address)}</span>`);
+            }
+            if (poi.openingHours) {
+                detailsItems.push(`<span>🕒 <strong class="text-slate-900">Godziny (OSM):</strong> ${escapeHtml(poi.openingHours)}</span>`);
+            }
+            if (detailsItems.length > 0) {
+                detailsBox.innerHTML = detailsItems.join('');
+                detailsBox.classList.remove('hidden');
+            } else {
+                detailsBox.classList.add('hidden');
+            }
+
+            document.getElementById('statRouteDist').textContent = formatDistance(poi.routeDistanceMeters);
+            document.getElementById('statRouteTime').textContent = formatDuration(poi.durationSeconds);
+            document.getElementById('statElevationGain').textContent =
+                poi.elevationGainMeters !== null ? `+${poi.elevationGainMeters} m` : 'b/d';
+            document.getElementById('statStraightDist').textContent = formatDistance(poi.straightDistanceMeters);
+
+            // Link do Google Maps
+            const gmapsBtn = document.getElementById('btnOpenGoogleMaps');
+            gmapsBtn.href = `https://www.google.com/maps/dir/?api=1&origin=${state.userLocation.lat},${state.userLocation.lon}&destination=${poi.lat},${poi.lon}&travelmode=bicycling`;
+
+            renderPoiLists();
+        }
+
+        function renderPoiLists() {
+            renderCategoryList('shopsList', 'shopsCountBadge', state.shops, 'shop', `Brak sklepów spożywczych w promieniu ${formatKmShort(state.shopRadiusKm)} km.`);
+            renderCategoryList('fuelList', 'fuelCountBadge', state.fuelStations, 'fuel', `Brak stacji paliw w promieniu ${formatKmShort(state.fuelRadiusKm)} km.`);
+        }
+
+        function renderCategoryList(containerId, badgeId, items, category, emptyText) {
+            const listEl = document.getElementById(containerId);
+            document.getElementById(badgeId).textContent = items.length;
+            listEl.innerHTML = '';
+
+            if (items.length === 0) {
+                listEl.innerHTML = `<div class="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-center">${emptyText}</div>`;
+                return;
+            }
+
+            const prefix = category === 'shop' ? 'S' : 'P';
+            const accentTextClass = category === 'shop' ? 'text-emerald-700' : 'text-amber-700';
+            const selectedBgClass = category === 'shop' ? 'bg-emerald-50 border-emerald-500' : 'bg-amber-50 border-amber-500';
+            const selectedBadgeClass = category === 'shop' ? 'bg-emerald-600 text-white' : 'bg-amber-500 text-white';
+
+            items.forEach((item, idx) => {
+                const isSelected = state.selectedCategory === category && idx === state.selectedIndex;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.onclick = () => selectPoi(category, idx);
+
+                btn.className = `w-full text-left p-3 rounded-xl border transition-all flex items-center justify-between gap-2.5 cursor-pointer ${
+                    isSelected
+                        ? `${selectedBgClass} shadow-xs`
+                        : 'bg-slate-50 border-slate-200 hover:border-slate-300'
+                }`;
+
+                const subInfo = item.address ? item.address : `w linii prostej: ${formatDistance(item.straightDistanceMeters)}`;
+
+                btn.innerHTML = `
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-extrabold shrink-0 ${
+                            isSelected ? selectedBadgeClass : 'bg-slate-200 text-slate-700'
+                        }">
+                            ${prefix}${idx + 1}
+                        </span>
+                        <div class="min-w-0">
+                            <div class="font-bold text-sm text-slate-900 truncate">${escapeHtml(item.name)}</div>
+                            <div class="text-[11px] text-slate-500 truncate">${escapeHtml(subInfo)}</div>
+                        </div>
+                    </div>
+                    <div class="text-right shrink-0">
+                        <div class="font-extrabold text-sm ${isSelected ? accentTextClass : 'text-slate-800'}">
+                            ${formatDistance(item.routeDistanceMeters)}
+                        </div>
+                        <div class="text-[11px] text-slate-500">
+                            ~${formatDuration(item.durationSeconds)}
+                        </div>
+                    </div>
+                `;
+
+                listEl.appendChild(btn);
+            });
+        }
+
+        // =========================================================================
+        // 7. GENERATOR PLIKU GPX 1.1 + WEB SHARE API
+        // =========================================================================
+        function buildGpxPayload(poi) {
+            const prefix = poi.category === 'shop' ? 'Sklep' : 'Stacja paliw';
+            const safeWptName = escapeXml(`${prefix}: ${poi.name}`);
+            const trackName = escapeXml(`Pociag_do_picia do ${poi.name}`);
+            const nowIso = new Date().toISOString();
+            const sym = poi.category === 'shop' ? 'Shopping Center' : 'Gas Station';
+
+            const trkptsXml = poi.coordinates.map(pt => {
+                const eleTag = pt.ele !== null ? `<ele>${pt.ele.toFixed(1)}</ele>` : '';
+                return `      <trkpt lat="${pt.lat.toFixed(6)}" lon="${pt.lon.toFixed(6)}">${eleTag}</trkpt>`;
+            }).join('\n');
+
+            const gpxContent = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Pociag_do_picia"
+  xmlns="http://www.topografix.com/GPX/1/1"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd">
+  <metadata>
+    <name>${trackName}</name>
+    <desc>Ratunkowa trasa rowerowa (${escapeXml(poi.typeLabel)})</desc>
+    <time>${nowIso}</time>
+  </metadata>
+  <wpt lat="${poi.lat.toFixed(6)}" lon="${poi.lon.toFixed(6)}">
+    <name>${safeWptName}</name>
+    <desc>${escapeXml(poi.typeLabel)}</desc>
+    <sym>${sym}</sym>
+    <type>${sym}</type>
+  </wpt>
+  <trk>
+    <name>${trackName}</name>
+    <type>Cycling</type>
+    <trkseg>
+${trkptsXml}
+    </trkseg>
+  </trk>
+</gpx>`;
+
+            const fileSlug = slugifyPolish(poi.name) || 'cel';
+            const fileName = `Pociag_do_picia_${fileSlug}.gpx`;
+            return { gpxContent, fileName };
+        }
+
+        function downloadCurrentGpx() {
+            const poi = getCurrentSelectedPoi();
+            if (!poi || !poi.coordinates || poi.coordinates.length === 0) return;
+
+            const { gpxContent, fileName } = buildGpxPayload(poi);
+            const blob = new Blob([gpxContent], { type: 'application/gpx+xml;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = fileName;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        }
+
+        async function shareCurrentGpx() {
+            const poi = getCurrentSelectedPoi();
+            if (!poi || !poi.coordinates || poi.coordinates.length === 0) return;
+
+            const { gpxContent, fileName } = buildGpxPayload(poi);
+            const file = new File([gpxContent], fileName, { type: 'application/gpx+xml' });
+
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                try {
+                    await navigator.share({
+                        title: `Pociąg do picia: ${poi.name}`,
+                        text: `Trasa rowerowa do: ${poi.name} (${formatDistance(poi.routeDistanceMeters)})`,
+                        files: [file]
+                    });
+                } catch (err) {
+                    if (err.name !== 'AbortError') {
+                        downloadCurrentGpx();
+                    }
+                }
+            } else {
+                downloadCurrentGpx();
+                showStatus('Twoja przeglądarka nie obsługuje bezpośredniego udostępniania plików — pobrano plik .GPX na dysk.', 'success');
+            }
+        }
+
+        // =========================================================================
+        // 8. FUNKCJE POMOCNICZE
+        // =========================================================================
+        function calculateHaversineMeters(lat1, lon1, lat2, lon2) {
+            const R = 6371000;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            return R * c;
+        }
+
+        function calculatePolylineDistance(coords) {
+            let total = 0;
+            for (let i = 1; i < coords.length; i++) {
+                total += calculateHaversineMeters(
+                    coords[i - 1].lat, coords[i - 1].lon,
+                    coords[i].lat, coords[i].lon
+                );
+            }
+            return total;
+        }
+
+        function calculateElevationGain(coords) {
+            let gain = 0;
+            let hasEle = false;
+            for (let i = 1; i < coords.length; i++) {
+                if (coords[i].ele !== null && coords[i - 1].ele !== null) {
+                    hasEle = true;
+                    const diff = coords[i].ele - coords[i - 1].ele;
+                    if (diff > 0) gain += diff;
+                }
+            }
+            return hasEle ? Math.round(gain) : null;
+        }
+
+        function formatDistance(meters) {
+            if (meters < 1000) {
+                return `${Math.round(meters)} m`;
+            }
+            return `${(meters / 1000).toFixed(1).replace('.', ',')} km`;
+        }
+
+        function formatDuration(seconds) {
+            const mins = Math.max(1, Math.round(seconds / 60));
+            if (mins < 60) {
+                return `${mins} min`;
+            }
+            const h = Math.floor(mins / 60);
+            const m = mins % 60;
+            return m > 0 ? `${h} h ${m} min` : `${h} h`;
+        }
+
+        function slugifyPolish(text) {
+            const map = {
+                'ą': 'a', 'ć': 'c', 'ę': 'e', 'ł': 'l', 'ń': 'n',
+                'ó': 'o', 'ś': 's', 'ź': 'z', 'ż': 'z',
+                'Ą': 'a', 'Ć': 'c', 'Ę': 'e', 'Ł': 'l', 'Ń': 'n',
+                'Ó': 'o', 'Ś': 's', 'Ź': 'z', 'Ż': 'z'
+            };
+            return text
+                .split('')
+                .map(char => map[char] || char)
+                .join('')
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-+|-+$/g, '');
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function escapeXml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&apos;');
+        }
+
+        window.addEventListener('DOMContentLoaded', initMap);
+    </script>
+</body>
+</html>
