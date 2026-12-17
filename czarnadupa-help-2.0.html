@@ -1,0 +1,1259 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CzarnaDupa Help 2.0 — Ratunkowy dojazd do pociągu</title>
+  <link id="leaflet-css" rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #131c31;
+      --panel-soft: #1e293b;
+      --border: #293548;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #7dd3fc;
+      --sos: #ef4444;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    body {
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      z-index: 20;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .sos-badge {
+      background: var(--sos);
+      color: #fff;
+      font-weight: 800;
+      font-size: 0.78rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      letter-spacing: 0.06em;
+    }
+    .brand h1 { font-size: 1.18rem; font-weight: 800; }
+    .brand p { font-size: 0.8rem; color: var(--muted); }
+
+    .cache-badge {
+      font-size: 0.78rem;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: var(--accent);
+      padding: 5px 12px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .cache-badge button {
+      background: none;
+      border: none;
+      color: var(--muted);
+      text-decoration: underline;
+      cursor: pointer;
+      font-size: 0.75rem;
+    }
+    .cache-badge button:hover { color: #fff; }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: 430px 1fr;
+      flex: 1;
+      min-height: 0;
+    }
+    @media (max-width: 920px) {
+      .workspace {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto 420px;
+        height: auto;
+      }
+      #map { height: 420px; }
+    }
+
+    .sidebar {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .card {
+      background: rgba(11, 17, 32, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .card-label {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+
+    .profile-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .profile-btn {
+      background: var(--panel-soft);
+      border: 2px solid transparent;
+      color: var(--text);
+      padding: 10px 8px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.88rem;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .profile-btn.active {
+      background: rgba(56, 189, 248, 0.15);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .btn-gps {
+      width: 100%;
+      background: var(--accent);
+      color: #0b1120;
+      border: none;
+      border-radius: 10px;
+      padding: 11px 14px;
+      font-weight: 700;
+      font-size: 0.92rem;
+      cursor: pointer;
+    }
+    .btn-gps:hover { background: var(--accent-hover); }
+    .btn-gps:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .sub-hint {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 8px;
+      text-align: center;
+    }
+
+    .status-box {
+      font-size: 0.84rem;
+      padding: 10px 12px;
+      border-radius: 9px;
+      background: rgba(56, 189, 248, 0.1);
+      border-left: 3px solid var(--accent);
+      color: var(--text);
+    }
+    .status-box.warn {
+      background: rgba(245, 158, 11, 0.13);
+      border-left-color: var(--warn);
+      color: #fde68a;
+    }
+    .status-box.err {
+      background: rgba(239, 68, 68, 0.14);
+      border-left-color: var(--sos);
+      color: #fecaca;
+    }
+
+    .station-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .station-title {
+      font-size: 1.25rem;
+      font-weight: 800;
+      color: #fff;
+    }
+    .station-meta {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .btn-skip {
+      background: var(--panel-soft);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 0.78rem;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-skip:hover { color: #fff; border-color: var(--muted); }
+    .btn-skip:disabled { opacity: 0.4; pointer-events: none; }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin: 12px 0;
+    }
+    .metric {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px;
+    }
+    .metric span { display: block; font-size: 0.73rem; color: var(--muted); }
+    .metric strong { font-size: 1.02rem; }
+
+    .departures-panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+    }
+    .departures-head {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: #86efac;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .dep-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .dep-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      background: rgba(11, 17, 32, 0.7);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 9px;
+      font-size: 0.82rem;
+    }
+    .dep-time {
+      font-weight: 800;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .dep-delay {
+      color: var(--warn);
+      font-size: 0.74rem;
+      font-weight: 700;
+    }
+    .dep-dest {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--text);
+    }
+    .dep-line {
+      font-size: 0.72rem;
+      background: var(--panel-soft);
+      color: var(--muted);
+      padding: 2px 6px;
+      border-radius: 5px;
+      white-space: nowrap;
+    }
+    .dep-empty {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .btn-row .full { grid-column: 1 / -1; }
+    .btn-act {
+      background: var(--panel-soft);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 9px 10px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      text-align: center;
+      text-decoration: none;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn-act:hover { border-color: var(--accent); color: var(--accent); }
+    .btn-act.primary {
+      background: var(--ok);
+      border-color: var(--ok);
+      color: #052e16;
+    }
+    .btn-act.primary:hover { background: #4ade80; color: #052e16; }
+    .btn-act:disabled, .btn-act.disabled { opacity: 0.45; pointer-events: none; }
+
+    .gpx-info {
+      font-size: 0.73rem;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+
+    .station-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    .st-item {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+      font-size: 0.84rem;
+    }
+    .st-item:hover { border-color: var(--accent); }
+    .st-item.active {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+    }
+    .st-item.skipped {
+      opacity: 0.45;
+      text-decoration: line-through;
+    }
+
+    .map-container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background: #0f172a;
+    }
+    #map {
+      width: 100%;
+      height: 100%;
+      min-height: 420px;
+    }
+    .map-overlay-tip {
+      position: absolute;
+      top: 12px;
+      left: 54px;
+      z-index: 1000;
+      background: rgba(11, 17, 32, 0.88);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="sos-badge">SOS</span>
+      <div>
+        <h1>CzarnaDupa Help 2.0</h1>
+        <p>Pociąg do Roweru, gdy już bardzo chcesz do domu</p>
+      </div>
+    </div>
+    <div class="cache-badge">
+      <span id="cacheInfo">Cache BRouter + OSM + PKP</span>
+      <button type="button" id="clearCacheBtn">Wyczyść</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="sidebar">
+      <div class="card">
+        <div class="card-label">1. Wybierz profil roweru</div>
+        <div class="profile-grid">
+          <button type="button" class="profile-btn active" data-profile="road">Szosa (Asfalt)</button>
+          <button type="button" class="profile-btn" data-profile="gravel">Gravel / MTB</button>
+        </div>
+        <button type="button" id="locateBtn" class="btn-gps">Znajdź najbliższą stację</button>
+        <p class="sub-hint">Lub kliknij dowolny punkt na mapie, aby przetestować trasę z innego miejsca.</p>
+      </div>
+
+      <div id="statusBox" class="status-box">
+        Dotknij mapy, aby ustawić punkt startowy.
+      </div>
+
+      <div class="card">
+        <div class="card-label">Najkrótszy dojazd rowerem</div>
+        <div class="station-top">
+          <div>
+            <div class="station-title" id="stationName">—</div>
+            <div class="station-meta" id="stationMeta">Stacja kolejowa • Dane OpenStreetMap</div>
+          </div>
+          <button type="button" id="skipBtn" class="btn-skip" disabled>Pomiń stację ✕</button>
+        </div>
+
+        <div class="metrics">
+          <div class="metric">
+            <span>Dystans trasą</span>
+            <strong id="metricDist">—</strong>
+          </div>
+          <div class="metric">
+            <span>Szac. czas</span>
+            <strong id="metricTime">—</strong>
+          </div>
+          <div class="metric">
+            <span>Przewyższenie</span>
+            <strong id="metricElev">—</strong>
+          </div>
+          <div class="metric">
+            <span>W linii prostej</span>
+            <strong id="metricStraight">—</strong>
+          </div>
+        </div>
+
+        <div class="departures-panel">
+          <div class="departures-head">
+            <span>Odjazdy pociągów (na peronie ~<span id="platformTime">--:--</span>)</span>
+            <span style="font-size:0.72rem;color:var(--muted);font-weight:400;">jazda + 10 min</span>
+          </div>
+          <div id="departuresList" class="dep-list">
+            <div class="dep-empty">Wybierz punkt na mapie, aby sprawdzić rozkład PKP.</div>
+          </div>
+        </div>
+
+        <div class="btn-row">
+          <button type="button" id="downloadGpxBtn" class="btn-act primary full" disabled>Pobierz plik .GPX</button>
+          <button type="button" id="shareGpxBtn" class="btn-act" disabled>Udostępnij GPX</button>
+          <a id="koleoLink" class="btn-act disabled" href="https://koleo.pl" target="_blank" rel="noopener noreferrer">Rozkład (Koleo)</a>
+        </div>
+        <p class="gpx-info">
+          Plik GPX 1.1 zawiera pełny ślad trasy oraz punkt docelowy &lt;wpt&gt; dla liczników Wahoo, Garmin i OsmAnd.
+        </p>
+      </div>
+
+      <div class="card">
+        <div class="card-label">Najbliższe czynne stacje i przystanki (<span id="stationCount">0</span>)</div>
+        <div id="stationList" class="station-list">
+          <div class="dep-empty">Brak załadowanych stacji.</div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="map-container">
+      <div class="map-overlay-tip">Dotknij mapy, aby ustawić punkt startowy</div>
+      <div id="map"></div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 0. DYNAMICZNE ŁADOWANIE LEAFLET Z WIELU MIRRORÓW CDN (ZAPOBIEGA BRAKOWI MAPY)
+    // =========================================================================
+    (function bootstrapLeaflet() {
+      const cssMirrors = [
+        "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css",
+        "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css",
+        "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"
+      ];
+      const jsMirrors = [
+        "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js",
+        "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js",
+        "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"
+      ];
+
+      let cssIdx = 0;
+      const cssEl = document.getElementById("leaflet-css");
+      cssEl.onerror = () => {
+        cssIdx++;
+        if (cssIdx < cssMirrors.length) cssEl.href = cssMirrors[cssIdx];
+      };
+
+      function loadScript(idx) {
+        if (window.L) {
+          initApp();
+          return;
+        }
+        if (idx >= jsMirrors.length) {
+          document.getElementById("statusBox").textContent =
+            "Nie udało się załadować biblioteki mapy z internetu. Sprawdź połączenie sieciowe.";
+          document.getElementById("statusBox").className = "status-box err";
+          return;
+        }
+        const s = document.createElement("script");
+        s.src = jsMirrors[idx];
+        s.onload = () => initApp();
+        s.onerror = () => loadScript(idx + 1);
+        document.head.appendChild(s);
+      }
+
+      loadScript(0);
+    })();
+
+    function initApp() {
+      "use strict";
+
+      // =======================================================================
+      // 1. KONFIGURACJA API, MIRRORÓW I PROFILI
+      // =======================================================================
+      const OVERPASS_MIRRORS = [
+        "https://overpass-api.de/api/interpreter",
+        "https://overpass.kumi.systems/api/interpreter",
+        "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+        "https://overpass.private.coffee/api/interpreter"
+      ];
+
+      const TRANSPORT_REST_BASE = "https://v6.db.transport.rest";
+      const BROUTER_URL = "https://brouter.de/brouter";
+      const OSRM_FALLBACK_URL = "https://routing.openstreetmap.de/routed-bike/route";
+
+      const PROFILES = {
+        road: { brouter: "fastbike", speedKmh: 24, label: "Szosa" },
+        gravel: { brouter: "trekking", speedKmh: 19, label: "Gravel" }
+      };
+
+      const CACHE_KEY = "czarnadupa_help_cache_v3";
+      const CACHE_TTL = 1000 * 60 * 60 * 12; // 12h dla OSM i tras
+
+      const state = {
+        profile: "road",
+        startLatLng: null,
+        stations: [],
+        skippedIds: new Set(),
+        activeStation: null,
+        activeRoute: null,
+        requestToken: 0
+      };
+
+      // =======================================================================
+      // 2. BEZPIECZNY CACHE (LOCALSTORAGE Z OCHRONĄ PRZED PRZEPEŁNIENIEM)
+      // =======================================================================
+      function readCache() {
+        try {
+          const raw = localStorage.getItem(CACHE_KEY);
+          if (!raw) return { stations: {}, routes: {} };
+          const obj = JSON.parse(raw);
+          return {
+            stations: obj?.stations || {},
+            routes: obj?.routes || {}
+          };
+        } catch {
+          return { stations: {}, routes: {} };
+        }
+      }
+
+      function writeCache(cache) {
+        try {
+          const now = Date.now();
+          for (const bucket of ["stations", "routes"]) {
+            const valid = Object.entries(cache[bucket] || {}).filter(
+              ([, item]) => item && now - item.ts < CACHE_TTL
+            );
+            cache[bucket] = Object.fromEntries(valid.slice(-40));
+          }
+          localStorage.setItem(CACHE_KEY, JSON.stringify(cache));
+        } catch {
+          // Ignoruj błąd QuotaExceededError
+        }
+      }
+
+      function getCache(bucket, key) {
+        const item = readCache()[bucket]?.[key];
+        if (!item || Date.now() - item.ts > CACHE_TTL) return null;
+        return item.data;
+      }
+
+      function setCache(bucket, key, data) {
+        const cache = readCache();
+        cache[bucket][key] = { ts: Date.now(), data };
+        writeCache(cache);
+      }
+
+      // =======================================================================
+      // 3. INICJALIZACJA MAPY LEAFLET
+      // =======================================================================
+      const map = L.map("map").setView([52.2297, 21.0122], 11);
+
+      const osmLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+      }).addTo(map);
+
+      const cyclOsmLayer = L.tileLayer(
+        "https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png",
+        {
+          maxZoom: 19,
+          attribution: "&copy; OpenStreetMap &amp; CyclOSM"
+        }
+      );
+
+      L.control
+        .layers(
+          {
+            "OpenStreetMap": osmLayer,
+            "CyclOSM (Rowerowa)": cyclOsmLayer
+          },
+          {},
+          { position: "topright" }
+        )
+        .addTo(map);
+
+      let startMarker = null;
+      let stationsLayer = L.layerGroup().addTo(map);
+      let routePolyline = null;
+
+      // Wymuszenie przeliczenia wymiarów kontenera mapy po załadowaniu DOM
+      setTimeout(() => map.invalidateSize(), 150);
+      window.addEventListener("resize", () => map.invalidateSize());
+
+      // =======================================================================
+      // 4. NARZĘDZIA POMOCNICZE I SIECIOWE (RETRY + TIMEOUT + BACKOFF)
+      // =======================================================================
+      async function fetchWithTimeout(url, options = {}, timeoutMs = 9000) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+          const res = await fetch(url, { ...options, signal: controller.signal });
+          clearTimeout(timer);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res;
+        } catch (err) {
+          clearTimeout(timer);
+          throw err;
+        }
+      }
+
+      async function fetchWithRetry(url, options = {}, retries = 3, timeoutMs = 10000, onRetry = null) {
+        for (let attempt = 1; attempt <= retries; attempt++) {
+          try {
+            return await fetchWithTimeout(url, options, timeoutMs);
+          } catch (err) {
+            if (attempt === retries) throw err;
+            const delay = 900 * Math.pow(2, attempt - 1);
+            if (onRetry) onRetry(attempt, retries);
+            await new Promise((r) => setTimeout(r, delay));
+          }
+        }
+      }
+
+      function haversineMeters(lat1, lon1, lat2, lon2) {
+        const R = 6371000;
+        const toRad = (d) => (d * Math.PI) / 180;
+        const dLat = toRad(lat2 - lat1);
+        const dLon = toRad(lon2 - lon1);
+        const a =
+          Math.sin(dLat / 2) ** 2 +
+          Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      }
+
+      function formatDist(m) {
+        if (!Number.isFinite(m)) return "—";
+        return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(2)} km`;
+      }
+
+      function formatTime(sec) {
+        if (!Number.isFinite(sec) || sec <= 0) return "—";
+        const mins = Math.round(sec / 60);
+        const h = Math.floor(mins / 60);
+        const m = mins % 60;
+        return h > 0 ? `${h} godz. ${m} min` : `${m} min`;
+      }
+
+      function formatClock(dateObj) {
+        return (
+          String(dateObj.getHours()).padStart(2, "0") +
+          ":" +
+          String(dateObj.getMinutes()).padStart(2, "0")
+        );
+      }
+
+      function sanitizeFile(str) {
+        const clean = String(str || "stacja")
+          .normalize("NFD")
+          .replace(/[̀-ͯ]/g, "")
+          .replace(/[^a-zA-Z0-9_-]+/g, "_")
+          .replace(/^_+|_+$/g, "");
+        return clean || "stacja";
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function setStatus(msg, level = "info") {
+        const box = document.getElementById("statusBox");
+        box.textContent = msg;
+        box.className = "status-box" + (level === "warn" ? " warn" : level === "err" ? " err" : "");
+      }
+
+      // =======================================================================
+      // 5. WYSZUKIWANIE STACJI BEZ BŁĘDÓW HTTP 504:
+      //    - Lekkie zapytanie Overpass (tylko node, krótki timeout 8s)
+      //    - Wyścig równoległy (Promise.any) po 4 mirrorach Overpass naraz
+      //    - Zapasowy fallback na wyszukiwarkę stacji Transport REST (HAFAS)
+      // =======================================================================
+      function normalizeStations(rawList, originLat, originLon) {
+        const dedup = new Map();
+        for (const item of rawList) {
+          if (!Number.isFinite(item.lat) || !Number.isFinite(item.lon)) continue;
+          const cleanName = (item.name || "Przystanek kolejowy").trim();
+          const key = `${cleanName.toLowerCase()}_${item.lat.toFixed(2)}_${item.lon.toFixed(2)}`;
+          const straightM = haversineMeters(originLat, originLon, item.lat, item.lon);
+          if (!dedup.has(key) || straightM < dedup.get(key).straightM) {
+            dedup.set(key, {
+              id: item.id || key,
+              name: cleanName,
+              type: item.type || "Stacja kolejowa",
+              lat: item.lat,
+              lon: item.lon,
+              straightM
+            });
+          }
+        }
+        return Array.from(dedup.values())
+          .sort((a, b) => a.straightM - b.straightM)
+          .slice(0, 12);
+      }
+
+      async function queryOverpassSingleMirror(mirrorUrl, lat, lon, radius) {
+        // Lekkie zapytanie wyłącznie o węzły (node) — 10x szybsze niż skanowanie way/rel i nie powoduje 504
+        const ql = `[out:json][timeout:8];node["railway"~"^(station|halt)$"]["disused"!="yes"]["abandoned"!="yes"](around:${radius},${lat.toFixed(5)},${lon.toFixed(5)});out body;`;
+        const res = await fetchWithTimeout(
+          mirrorUrl,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
+            body: "data=" + encodeURIComponent(ql)
+          },
+          8500
+        );
+        const data = await res.json();
+        if (!Array.isArray(data.elements)) throw new Error("Niepoprawny JSON Overpass");
+        return data.elements.map((el) => ({
+          id: `osm_${el.id}`,
+          name: el.tags?.["name:pl"] || el.tags?.name || "Przystanek kolejowy",
+          type: el.tags?.railway === "station" ? "Stacja kolejowa" : "Przystanek osobowy",
+          lat: el.lat,
+          lon: el.lon
+        }));
+      }
+
+      async function queryTransportRestFallback(lat, lon) {
+        const url = `${TRANSPORT_REST_BASE}/locations/nearby?latitude=${lat.toFixed(5)}&longitude=${lon.toFixed(5)}&results=25&stops=true&poi=false`;
+        const res = await fetchWithTimeout(url, {}, 9000);
+        const list = await res.json();
+        if (!Array.isArray(list)) throw new Error("Brak odpowiedzi Transport REST");
+
+        return list
+          .filter((s) => s?.products?.nationalExpress || s?.products?.national || s?.products?.regionalExpress || s?.products?.regional || s?.products?.suburban)
+          .map((s) => ({
+            id: `hafas_${s.id}`,
+            name: s.name,
+            type: "Stacja / przystanek PKP",
+            lat: s.location?.latitude,
+            lon: s.location?.longitude
+          }));
+      }
+
+      async function fetchNearbyStations(lat, lon) {
+        const gridKey = `${lat.toFixed(2)}_${lon.toFixed(2)}`;
+        const cached = getCache("stations", gridKey);
+        if (cached && cached.length > 0) return cached;
+
+        // Krok 1: Równoległy wyścig po wszystkich mirrorach Overpass (najpierw 18 km, w razie pustki 40 km)
+        for (const radius of [18000, 40000]) {
+          try {
+            const rawElements = await Promise.any(
+              OVERPASS_MIRRORS.map((mirror) => queryOverpassSingleMirror(mirror, lat, lon, radius))
+            );
+            const normalized = normalizeStations(rawElements, lat, lon);
+            if (normalized.length > 0) {
+              setCache("stations", gridKey, normalized);
+              return normalized;
+            }
+          } catch {
+            // Wszystkie mirrory zwróciły błąd lub timeout dla tego promienia -> przejdź dalej
+          }
+        }
+
+        // Krok 2: Niezawodny fallback na API kolejowe Transport REST (omija całkowicie Overpass OSM)
+        setStatus("Serwery OSM przeciążone — pobieram stacje z zapasowej bazy kolejowej...", "warn");
+        const fallbackRaw = await queryTransportRestFallback(lat, lon);
+        const normalizedFallback = normalizeStations(fallbackRaw, lat, lon);
+        if (normalizedFallback.length > 0) {
+          setCache("stations", gridKey, normalizedFallback);
+          return normalizedFallback;
+        }
+
+        throw new Error("Nie znaleziono czynnych stacji kolejowych w promieniu 40 km.");
+      }
+
+      // =======================================================================
+      // 6. WYZNACZANIE TRASY ROWEROWEJ (BROUTER + FALLBACK OSRM)
+      // =======================================================================
+      async function fetchBikeRoute(fromLat, fromLon, toLat, toLon, profileKey) {
+        const rKey = `${profileKey}_${fromLat.toFixed(4)},${fromLon.toFixed(4)}_${toLat.toFixed(4)},${toLon.toFixed(4)}`;
+        const cached = getCache("routes", rKey);
+        if (cached) return cached;
+
+        const cfg = PROFILES[profileKey] || PROFILES.road;
+
+        try {
+          const url = `${BROUTER_URL}?lonlats=${fromLon},${fromLat}|${toLon},${toLat}&profile=${cfg.brouter}&alternativeidx=0&format=geojson`;
+          const res = await fetchWithRetry(
+            url,
+            {},
+            3,
+            11000,
+            (att, max) => setStatus(`BRouter chwilowo zajęty, ponawiam (${att}/${max})...`, "warn")
+          );
+          const geojson = await res.json();
+          const feat = geojson?.features?.[0];
+          const coords = feat?.geometry?.coordinates;
+          if (!Array.isArray(coords) || coords.length < 2) throw new Error("Brak śladu BRoutera");
+
+          let distM = Number(feat.properties?.["track-length"]);
+          let ascendM = Number(feat.properties?.["filtered ascend"]);
+
+          if (!Number.isFinite(distM) || distM <= 0) {
+            distM = 0;
+            for (let i = 1; i < coords.length; i++) {
+              distM += haversineMeters(coords[i - 1][1], coords[i - 1][0], coords[i][1], coords[i][0]);
+            }
+          }
+          if (!Number.isFinite(ascendM)) {
+            ascendM = 0;
+            for (let i = 1; i < coords.length; i++) {
+              const dz = (coords[i][2] || 0) - (coords[i - 1][2] || 0);
+              if (dz > 0) ascendM += dz;
+            }
+          }
+
+          const durationSec = (distM / 1000 / cfg.speedKmh) * 3600;
+          const result = {
+            source: "BRouter",
+            coords,
+            distanceM: distM,
+            durationSec,
+            ascendM: Math.round(ascendM)
+          };
+          setCache("routes", rKey, result);
+          return result;
+        } catch {
+          // Zapasowy routing OSRM
+          const osrmUrl = `${OSRM_FALLBACK_URL}/${fromLon},${fromLat};${toLon},${toLat}?overview=full&geometries=geojson`;
+          const res = await fetchWithRetry(osrmUrl, {}, 2, 9500);
+          const json = await res.json();
+          const rt = json?.routes?.[0];
+          if (!rt?.geometry?.coordinates) throw new Error("Brak trasy rowerowej do tej stacji.");
+
+          const coords = rt.geometry.coordinates.map(([lon, lat]) => [lon, lat, 0]);
+          const distM = rt.distance || 0;
+          const durationSec = (distM / 1000 / cfg.speedKmh) * 3600;
+          const result = {
+            source: "OSRM (zapasowy)",
+            coords,
+            distanceM: distM,
+            durationSec,
+            ascendM: null
+          };
+          setCache("routes", rKey, result);
+          return result;
+        }
+      }
+
+      // =======================================================================
+      // 7. POBIERANIE NAJBLIŻSZYCH ODJAZDÓW POCIĄGÓW PO DOTARCIU NA PERON
+      //    (Uwzględnia czas jazdy rowerem + 10 minut zapasu)
+      // =======================================================================
+      async function fetchTrainDepartures(station, arrivalTimestampMs) {
+        const listEl = document.getElementById("departuresList");
+        listEl.innerHTML = '<div class="dep-empty">Sprawdzam najbliższe pociągi po dotarciu na peron...</div>';
+
+        try {
+          // Krok 1: Dopasuj ID stacji w bazie kolejowej po współrzędnych i nazwie
+          const locUrl = `${TRANSPORT_REST_BASE}/locations/nearby?latitude=${station.lat.toFixed(5)}&longitude=${station.lon.toFixed(5)}&results=8&stops=true&poi=false`;
+          const locRes = await fetchWithRetry(locUrl, {}, 2, 8000);
+          const stops = await locRes.json();
+
+          if (!Array.isArray(stops) || stops.length === 0) {
+            throw new Error("Nie znaleziono przystanku w bazie rozkładów.");
+          }
+
+          // Wybierz przystanek kolejowy najbliższy lub pasujący nazwą
+          const cleanTarget = station.name.toLowerCase();
+          const matchedStop =
+            stops.find((s) => s.name && s.name.toLowerCase().includes(cleanTarget)) ||
+            stops.find((s) => s.products?.regional || s.products?.regionalExpress || s.products?.national || s.products?.suburban) ||
+            stops[0];
+
+          // Krok 2: Pobierz odjazdy począwszy od godziny przybycia rowerzysty na peron
+          const whenIso = encodeURIComponent(new Date(arrivalTimestampMs).toISOString());
+          const depUrl = `${TRANSPORT_REST_BASE}/stops/${encodeURIComponent(matchedStop.id)}/departures?when=${whenIso}&duration=240&results=15&bus=false&tram=false&subway=false&ferry=false&taxi=false`;
+          const depRes = await fetchWithRetry(depUrl, {}, 2, 9000);
+          const depData = await depRes.json();
+
+          const rawDeps = Array.isArray(depData) ? depData : depData?.departures || [];
+          const validTrains = rawDeps
+            .filter((d) => {
+              const tStr = d.when || d.plannedWhen;
+              if (!tStr) return false;
+              const tMs = new Date(tStr).getTime();
+              return tMs >= arrivalTimestampMs - 60000; // od momentu wejścia na peron
+            })
+            .slice(0, 5);
+
+          if (validTrains.length === 0) {
+            listEl.innerHTML =
+              '<div class="dep-empty">Brak odjazdów w ciągu 4 godz. od dotarcia na peron. Sprawdź w Koleo.</div>';
+            return;
+          }
+
+          listEl.innerHTML = "";
+          for (const dep of validTrains) {
+            const actualTime = new Date(dep.when || dep.plannedWhen);
+            const delayMin = typeof dep.delay === "number" && dep.delay >= 60 ? Math.round(dep.delay / 60) : 0;
+            const lineName = dep.line?.name || dep.line?.productName || "Pociąg";
+            const direction = dep.direction || "Kierunek nieznany";
+
+            const row = document.createElement("div");
+            row.className = "dep-row";
+            row.innerHTML = `
+              <span class="dep-time">${formatClock(actualTime)}${
+                delayMin > 0 ? ` <span class="dep-delay">+${delayMin}m</span>` : ""
+              }</span>
+              <span class="dep-dest" title="${escapeHtml(direction)}">→ ${escapeHtml(direction)}</span>
+              <span class="dep-line">${escapeHtml(lineName)}</span>
+            `;
+            listEl.appendChild(row);
+          }
+        } catch {
+          listEl.innerHTML =
+            '<div class="dep-empty">Nie udało się pobrać rozkładu online — użyj przycisku „Rozkład (Koleo)”.</div>';
+        }
+      }
+
+      // =======================================================================
+      // 8. GENEROWANIE GPX 1.1
+      // =======================================================================
+      function buildGpx11(station, route) {
+        const iso = new Date().toISOString();
+        const title = escapeHtml(`Dojazd SOS: ${station.name}`);
+        const pts = route.coords
+          .map(([lon, lat, ele]) => {
+            const eleXml = Number.isFinite(ele) && ele !== 0 ? `<ele>${ele.toFixed(1)}</ele>` : "";
+            return `      <trkpt lat="${lat.toFixed(6)}" lon="${lon.toFixed(6)}">${eleXml}</trkpt>`;
+          })
+          .join("
+");
+
+        return `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="CzarnaDupaHelp2.0" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata>
+    <name>${title}</name>
+    <time>${iso}</time>
+  </metadata>
+  <wpt lat="${station.lat.toFixed(6)}" lon="${station.lon.toFixed(6)}">
+    <name>${escapeHtml(station.name)}</name>
+    <desc>${escapeHtml(station.type)}</desc>
+    <sym>Train Station</sym>
+  </wpt>
+  <trk>
+    <name>${title}</name>
+    <trkseg>
+${pts}
+    </trkseg>
+  </trk>
+</gpx>`;
+      }
+
+      // =======================================================================
+      // 9. GŁÓWNY PRZEPŁYW OBLICZEŃ
+      // =======================================================================
+      async function setStartLocation(lat, lon) {
+        const token = ++state.requestToken;
+        state.startLatLng = { lat, lon };
+        state.skippedIds.clear();
+        state.activeStation = null;
+        state.activeRoute = null;
+
+        if (startMarker) map.removeLayer(startMarker);
+        startMarker = L.marker([lat, lon]).addTo(map).bindPopup("Punkt startowy").openPopup();
+        if (routePolyline) {
+          map.removeLayer(routePolyline);
+          routePolyline = null;
+        }
+
+        setStatus("Szukam najbliższych czynnych stacji kolejowych...");
+        try {
+          const stations = await fetchNearbyStations(lat, lon);
+          if (token !== state.requestToken) return;
+
+          state.stations = stations;
+          drawStationMarkers();
+          renderStationList();
+          await routeToStation(token);
+        } catch (err) {
+          if (token !== state.requestToken) return;
+          setStatus(err.message || "Błąd wyszukiwania stacji kolejowych.", "err");
+        }
+      }
+
+      async function routeToStation(token = state.requestToken, specificStation = null) {
+        if (!state.startLatLng) return;
+
+        const candidates = specificStation
+          ? [specificStation]
+          : state.stations.filter((s) => !state.skippedIds.has(s.id));
+
+        if (candidates.length === 0) {
+          setStatus("Pominięto wszystkie stacje. Kliknij wybraną na liście, aby przywrócić.", "warn");
+          return;
+        }
+
+        for (const st of candidates) {
+          if (token !== state.requestToken) return;
+          setStatus(`Wyznaczam trasę (${PROFILES[state.profile].label}) do: ${st.name}...`);
+
+          try {
+            const route = await fetchBikeRoute(
+              state.startLatLng.lat,
+              state.startLatLng.lon,
+              st.lat,
+              st.lon,
+              state.profile
+            );
+            if (token !== state.requestToken) return;
+
+            state.activeStation = st;
+            state.activeRoute = route;
+            updateDashboard();
+            renderStationList();
+            setStatus(`Gotowe! Najkrótszy dojazd wyznaczony (${route.source}).`);
+            return;
+          } catch {
+            if (!specificStation) {
+              state.skippedIds.add(st.id);
+              renderStationList();
+            } else {
+              setStatus(`Nie udało się wyznaczyć trasy do stacji ${st.name}.`, "err");
+              return;
+            }
+          }
+        }
+
+        setStatus("Brak przejezdnej trasy rowerowej do pobliskich stacji.", "err");
+      }
+
+      function drawStationMarkers() {
+        stationsLayer.clearLayers();
+        for (const st of state.stations) {
+          const circle = L.circleMarker([st.lat, st.lon], {
+            radius: 7,
+            color: "#0284c7",
+            fillColor: "#38bdf8",
+            fillOpacity: 0.9,
+            weight: 2
+          });
+          circle.bindTooltip(`${st.name} (${formatDist(st.straightM)})`);
+          circle.on("click", () => {
+            state.skippedIds.delete(st.id);
+            routeToStation(++state.requestToken, st);
+          });
+          circle.addTo(stationsLayer);
+        }
+      }
+
+      function renderStationList() {
+        const container = document.getElementById("stationList");
+        document.getElementById("stationCount").textContent = String(state.stations.length);
+
+        if (state.stations.length === 0) {
+          container.innerHTML = '<div class="dep-empty">Brak załadowanych stacji.</div>';
+          return;
+        }
+
+        container.innerHTML = "";
+        for (const st of state.stations) {
+          const el = document.createElement("div");
+          const isSelected = state.activeStation?.id === st.id;
+          const isSkipped = state.skippedIds.has(st.id);
+          el.className = "st-item" + (isSelected ? " active" : "") + (isSkipped ? " skipped" : "");
+          el.innerHTML = `
+            <div>
+              <strong>${escapeHtml(st.name)}</strong>
+              <div style="font-size:0.74rem;color:var(--muted)">${escapeHtml(st.type)}</div>
+            </div>
+            <span>${formatDist(st.straightM)}</span>
+          `;
+          el.addEventListener("click", () => {
+            state.skippedIds.delete(st.id);
+            routeToStation(++state.requestToken, st);
+          });
+          container.appendChild(el);
+        }
+      }
+
+      function updateDashboard() {
+        const st = state.activeStation;
+        const rt = state.activeRoute;
+        if (!st || !rt) return;
+
+        document.getElementById("stationName").textContent = st.name;
+        document.getElementById("stationMeta").textContent = `${st.type} • Dane OpenStreetMap`;
+        document.getElementById("metricDist").textContent = formatDist(rt.distanceM);
+        document.getElementById("metricTime").textContent = formatTime(rt.durationSec);
+        document.getElementById("metricElev").textContent = rt.ascendM !== null ? `+${rt.ascendM} m` : "b/d";
+        document.getElementById("metricStraight").textContent = formatDist(st.straightM);
+
+        // Godzina wejścia na peron = teraz + czas jazdy + 10 min zapasu
+        const platformTimestamp = Date.now() + rt.durationSec * 1000 + 10 * 60 * 1000;
+        document.getElementById("platformTime").textContent = formatClock(new Date(platformTimestamp));
+
+        // Link do Koleo
+        const koleoSlug = sanitizeFile(st.name).toLowerCase().replace(/_/g, "-");
+        const koleoEl = document.getElementById("koleoLink");
+        koleoEl.href = `https://koleo.pl/dworzec-pkp/${encodeURIComponent(koleoSlug)}`;
+        koleoEl.classList.remove("disabled");
+
+        document.getElementById("skipBtn").disabled = false;
+        document.getElementById("downloadGpxBtn").disabled = false;
+        document.getElementById("shareGpxBtn").disabled = !navigator.share;
+
+        // Rysowanie trasy na mapie
+        if (routePolyline) map.removeLayer(routePolyline);
+        const latLngs = rt.coords.map(([lon, lat]) => [lat, lon]);
+        routePolyline = L.polyline(latLngs, { color: "#38bdf8", weight: 5, opacity: 0.92 }).addTo(map);
+        map.fitBounds(routePolyline.getBounds(), { padding: [40, 40] });
+
+        // Pobieranie odjazdów pociągów po dotarciu na stację
+        fetchTrainDepartures(st, platformTimestamp);
+      }
+
+      // =======================================================================
+      // 10. OBSŁUGA ZDARZEŃ INTERFEJSU
+      // =======================================================================
+      map.on("click", (e) => {
+        setStartLocation(e.latlng.lat, e.latlng.lng);
+      });
+
+      document.querySelectorAll(".profile-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".profile-btn").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          state.profile = btn.dataset.profile;
+          if (state.startLatLng) {
+            routeToStation(++state.requestToken, state.activeStation);
+          }
+        });
+      });
+
+      document.getElementById("locateBtn").addEventListener("click", () => {
+        if (!navigator.geolocation) {
+          setStatus("Przeglądarka nie obsługuje GPS. Kliknij dowolny punkt na mapie.", "err");
+          return;
+        }
+        const btn = document.getElementById("locateBtn");
+        btn.disabled = true;
+        setStatus("Ustalanie pozycji GPS...");
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            btn.disabled = false;
+            map.setView([pos.coords.latitude, pos.coords.longitude], 13);
+            setStartLocation(pos.coords.latitude, pos.coords.longitude);
+          },
+          (err) => {
+            btn.disabled = false;
+            const msgMap = {
+              1: "Brak zgody na GPS (w plikach lokalnych kliknij bezpośrednio na mapie).",
+              2: "Sygnał GPS niedostępny. Wskaż punkt na mapie.",
+              3: "Upłynął czas oczekiwania na GPS. Kliknij mapę."
+            };
+            setStatus(msgMap[err.code] || "Nie udało się pobrać GPS.", "warn");
+          },
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+        );
+      });
+
+      document.getElementById("skipBtn").addEventListener("click", () => {
+        if (!state.activeStation) return;
+        state.skippedIds.add(state.activeStation.id);
+        renderStationList();
+        routeToStation(++state.requestToken);
+      });
+
+      document.getElementById("downloadGpxBtn").addEventListener("click", () => {
+        if (!state.activeStation || !state.activeRoute) return;
+        const xml = buildGpx11(state.activeStation, state.activeRoute);
+        const blob = new Blob([xml], { type: "application/gpx+xml;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `SOS_${sanitizeFile(state.activeStation.name)}_${state.profile}.gpx`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      });
+
+      document.getElementById("shareGpxBtn").addEventListener("click", async () => {
+        if (!state.activeStation || !state.activeRoute || !navigator.share) return;
+        try {
+          const xml = buildGpx11(state.activeStation, state.activeRoute);
+          const fname = `SOS_${sanitizeFile(state.activeStation.name)}_${state.profile}.gpx`;
+          const file = new File([xml], fname, { type: "application/gpx+xml" });
+          await navigator.share({
+            title: `Dojazd SOS: ${state.activeStation.name}`,
+            text: `Trasa rowerowa do stacji ${state.activeStation.name}`,
+            files: [file]
+          });
+        } catch {
+          // Anulowano
+        }
+      });
+
+      document.getElementById("clearCacheBtn").addEventListener("click", () => {
+        try {
+          localStorage.removeItem(CACHE_KEY);
+          setStatus("Wyczyszczono pamięć podręczną.");
+        } catch {
+          // Ignoruj
+        }
+      });
+    }
+  </script>
+</body>
+</html>
