@@ -1,5 +1,5 @@
 // CzarnaDupa Help 4.5 — Service Worker (buforowanie plików aplikacji do pracy w terenie)
-const CACHE_NAME = 'czarnadupa-help-4.6-v5-shell';
+const CACHE_NAME = 'czarnadupa-help-4.6-v1-shell';
 const ASSETS = [
     './',
     './index.html',
